@@ -3,13 +3,14 @@ from numpy.typing import NDArray
 
 import numpy as np
 
-# from scipy.linalg import solve, LinAlgWarning
-from mocca2.deconvolution.nnls import nnls
-import warnings
+from mocca2.deconvolution.nnls import (
+    clip_and_kkt,
+    nnls_clip_check_refine,
+)
 
 
 def concentrations_from_spectra(
-    data: NDArray, spectra: NDArray
+    data: NDArray, spectra: NDArray, eta: float = 1e-6
 ) -> Tuple[NDArray, float]:
     """
     Calculates positive concentrations such that the mean squared error is minimized. Returns concentrations and MSE
@@ -21,6 +22,9 @@ def concentrations_from_spectra(
 
     spectra: NDArray
         Spectra of the individual compounds [compound, wavelength]
+
+    eta: float
+        Tolerance parameter for KKT check (default: 1e-6)
 
     Returns
     -------
@@ -35,26 +39,28 @@ def concentrations_from_spectra(
         data.shape[0] == spectra.shape[1]
     ), "The shapes do not match in concentrations_from_spectra()"
 
-    concs = []
-    error = 0
-    for t in range(data.shape[1]):
-        try:
-            conc, loss = nnls(spectra.T, data[:, t])
-        except:
-            # if failed to converge, solve with l2 norm
-            conc, loss = nnls(spectra.T, data[:, t], l2=1e-3)
+    # Use batched NNLS solving: A is spectra.T, b is data (all time points at once)
+    A = spectra.T
+    b = data
 
-        concs.append(conc)
-        error += loss**2
+    # First try clip_and_kkt (fast)
+    x_clip, chk = clip_and_kkt(A, b, eta=eta)
 
-    concentrations = np.array(concs).T
-    mse = error / data.shape[0] / data.shape[1]
+    # If not optimal, refine with nnls_clip_check_refine
+    if not np.all(chk["is_optimal"]):
+        concentrations, info = nnls_clip_check_refine(A, b, verbose=False, eta=eta)
+    else:
+        concentrations = x_clip
+
+    # Calculate MSE
+    residual = A @ concentrations - b
+    mse = np.mean(residual**2)
 
     return concentrations, mse
 
 
 def spectra_from_concentrations(
-    data: NDArray, concentrations: NDArray
+    data: NDArray, concentrations: NDArray, eta: float = 1e-6
 ) -> Tuple[NDArray, float]:
     """
     Calculates positive spectra such that the mean squared error is minimized. Returns spectra and MSE
@@ -66,6 +72,9 @@ def spectra_from_concentrations(
 
     concentrations: NDArray
         Concentrations of the individual compounds [compound, time]
+
+    eta: float
+        Tolerance parameter for KKT check (default: 1e-6)
 
     Returns
     -------
@@ -80,4 +89,4 @@ def spectra_from_concentrations(
     ), "The shapes do not match in spectra_from_concentrations()"
 
     # Mathematically, this is identical problem, so reuse the other function
-    return concentrations_from_spectra(data.T, concentrations)
+    return concentrations_from_spectra(data.T, concentrations, eta=eta)
