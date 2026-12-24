@@ -2,14 +2,13 @@
 Implementation of asymetric least squares with smoothness penalty
 """
 
-from typing import Tuple
 from numpy.typing import ArrayLike, NDArray
 
 import warnings
 
 import numpy as np
-from scipy import sparse # type: ignore
-from scipy.sparse.linalg import spsolve # type: ignore
+
+from mocca2.baseline._penalty import _penalty, _solve
 
 
 def asls(data: ArrayLike, smoothness: float, p: float, tol: float = 1e-7, max_iter: int | None = None, baseline_guess: NDArray | None = None) -> NDArray:
@@ -69,14 +68,10 @@ def asls(data: ArrayLike, smoothness: float, p: float, tol: float = 1e-7, max_it
     # scale lambda to maintain invariance for sampling frequency
     lamb = smoothness * L**4 * 1e-7
 
-    D = sparse.diags([1, -2, 1], [0, -1, -2], shape=(L, L-2))
-    H = lamb * D.dot(D.transpose())
+    penalty = _penalty(L, lamb)
 
     def get_baseline(w):
-        W = sparse.spdiags(w, 0, L, L)
-        Z = W + H
-        z = spsolve(Z, w*y)
-        return z
+        return _solve(penalty, w, y)
 
     def get_w(z):
         w = p * (y > z) + (1-p) * (y < z)
@@ -85,7 +80,7 @@ def asls(data: ArrayLike, smoothness: float, p: float, tol: float = 1e-7, max_it
     def get_loss(z, w):
         d = z - y
         loss = d.dot(w*d)
-        loss += H.dot(z).dot(z)
+        loss += penalty.matrix.dot(z).dot(z)
         return loss
 
     # initialize values

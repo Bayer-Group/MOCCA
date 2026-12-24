@@ -4,14 +4,13 @@ Implementation of asymmetrically reweighted penalized least squares with smoothn
 Taken from https://doi.org/10.1039/C4AN01061B
 """
 
-from typing import Tuple
 from numpy.typing import ArrayLike, NDArray
 
 import warnings
 
 import numpy as np
-from scipy import sparse  # type: ignore
-from scipy.sparse.linalg import spsolve  # type: ignore
+
+from mocca2.baseline._penalty import _penalty, _solve
 
 
 def arpls(data: ArrayLike, smoothness: float, p: float = 2., tol: float = 1e-7, max_iter: int | None = None, baseline_guess: NDArray | None = None) -> NDArray:
@@ -71,13 +70,10 @@ def arpls(data: ArrayLike, smoothness: float, p: float = 2., tol: float = 1e-7, 
     # scale lambda to maintain invariance for sampling frequency
     lamb = smoothness * L**4 * 1e-7
 
-    D = sparse.diags([1, -2, 1], [0, -1, -2], shape=(L, L-2))
-    H = lamb * D.dot(D.transpose())
-    
+    penalty = _penalty(L, lamb)
+
     def get_baseline(w):
-        W = sparse.spdiags(w, 0, L, L)
-        z = spsolve(W + H, w*y)
-        return z
+        return _solve(penalty, w, y)
 
     def get_w(z):
         d = y - z
@@ -92,7 +88,7 @@ def arpls(data: ArrayLike, smoothness: float, p: float = 2., tol: float = 1e-7, 
     def get_loss(z, w):
         d = z-y
         loss = d.dot(w*d)
-        loss += H.dot(z).dot(z)
+        loss += penalty.matrix.dot(z).dot(z)
         return loss
 
     # initial guess for baseline
