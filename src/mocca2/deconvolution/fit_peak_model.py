@@ -64,6 +64,11 @@ def fit_peak_model(
         The optimized parameters, flattened
 
     """
+    if not np.isfinite(data).all():
+        raise ValueError("Peak fitting requires finite data")
+    if initial_params is None and initial_concs is None and data.shape[1] < 5:
+        raise ValueError("Estimating peak parameters requires at least five time points")
+
     if spectra is not None:
         assert (
             data.shape[0] == spectra.shape[1]

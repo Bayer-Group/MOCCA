@@ -45,6 +45,11 @@ def guess_spectra(data: NDArray, n_compounds: int) -> NDArray:
         trim_height = np.max(data) * 0.3
     y = data[:, avg > trim_height]
 
+    if y.shape[1] < n_compounds:
+        raise ValueError(
+            f"Cannot estimate {n_compounds} spectra from {y.shape[1]} selected time points"
+        )
+
     # Get similarity matrix
     similarity_matrix = _get_similarity_matrix(y)
 
