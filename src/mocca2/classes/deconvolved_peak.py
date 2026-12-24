@@ -20,6 +20,9 @@ class DeconvolvedPeak(Peak):
     r2: float
     """R2 after deconvolution"""
 
+    _max_mse: float | None = None
+    """Resolution threshold, unknown for manually created or older saved peaks."""
+
     resolved: bool
     """This specifies, whether the deconvolution sufficiently explains the peak"""
 
@@ -139,4 +142,5 @@ class DeconvolvedPeak(Peak):
             peak, concs, specs, residual_mse, r2, resolved
         )
         deconvolved_peak.components = components
+        deconvolved_peak._max_mse = data.get("_max_mse")
         return deconvolved_peak

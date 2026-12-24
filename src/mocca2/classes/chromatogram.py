@@ -291,6 +291,7 @@ class Chromatogram(Data2D):
                 r2=r2,
                 resolved=max_mse > mse,
             )
+            self.peaks[idx]._max_mse = max_mse
 
         return self
 
@@ -446,12 +447,11 @@ class Chromatogram(Data2D):
                     initial_concs=concs,
                 )
 
-            total_conc = np.sum(concs)
             for conc, comp, spectrum in zip(concs, peak.components, spectra):
                 comp.concentration = conc
                 comp.integral = np.sum(conc)
                 comp.spectrum = spectrum
-                comp.peak_fraction = np.sum(conc) / total_conc
+                comp.elution_time = peak.left + int(np.argmax(conc))
 
         # remove components with insufficient integrals
         min_integral = (
@@ -469,6 +469,21 @@ class Chromatogram(Data2D):
 
         # remove peaks with no components
         self.peaks = [peak for peak in self.peaks if len(peak.components) > 0]
+
+        # Recompute quality from the components actually retained after pruning.
+        for peak in self.peaks:
+            total = sum(c.integral for c in peak.components)
+            for component in peak.components:
+                component.peak_fraction = component.integral / total
+
+            observed = peak.data(self.data)
+            spectra = np.array([c.spectrum for c in peak.components])
+            concs = np.array([c.concentration for c in peak.components])
+            peak.residual_mse = np.mean((spectra.T @ concs - observed) ** 2)
+            power = np.mean(observed**2)
+            peak.r2 = 1 - peak.residual_mse / power if power else 0.
+            if peak._max_mse is not None:
+                peak.resolved = peak.residual_mse < peak._max_mse
 
         return self
 
