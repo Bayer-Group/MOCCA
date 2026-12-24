@@ -85,14 +85,14 @@ class BiGaussian(PeakModel):
 
     def val(self, t: float | NDArray, *params: float) -> float | NDArray:
         h, mu, s1, s2 = params
-        v = (t < mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
+        v = (t <= mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
         v += (t > mu) * np.exp(-((t - mu) ** 2) / (2 * s2**2))
         return v * h
 
     def grad(self, t: float | NDArray, *params: float) -> NDArray:
         h, mu, s1, s2 = params
 
-        left_gauss = (t < mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
+        left_gauss = (t <= mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
         right_gauss = (t > mu) * np.exp(-((t - mu) ** 2) / (2 * s2**2))
 
         grad_h = left_gauss + right_gauss
@@ -123,7 +123,7 @@ class BiGaussianTailing(PeakModel):
 
     def val(self, t: float | NDArray, *params: float) -> float | NDArray:
         h, mu, s1, s2, tail_h, tail_w = params
-        v = (t < mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
+        v = (t <= mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
         v += (t > mu) * np.exp(-((t - mu) ** 2) / (2 * s2**2)) * (1.0 - tail_h)
         v += (t > mu) * np.exp(-np.clip(t - mu, 0, None) / tail_w) * tail_h
         return v * h
@@ -131,7 +131,7 @@ class BiGaussianTailing(PeakModel):
     def grad(self, t: float | NDArray, *params: float) -> NDArray:
         h, mu, s1, s2, tail_h, tail_w = params
 
-        left_gauss = (t < mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
+        left_gauss = (t <= mu) * np.exp(-((t - mu) ** 2) / (2 * s1**2))
         right_gauss = (t > mu) * np.exp(-((t - mu) ** 2) / (2 * s2**2))
         tail = (t > mu) * np.exp(-np.clip(t - mu, 0, None) / tail_w)
 
