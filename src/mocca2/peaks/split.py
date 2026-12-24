@@ -72,7 +72,7 @@ def _split_peak(data: NDArray, peak: Peak, max_height: float) -> List[Peak]:
             maximum = maxima[maximum]
             new_peak = Peak(
                 left=minima[sep_start], # type: ignore
-                right=minima[idx+1]-1, # type: ignore
+                right=minima[idx+1], # type: ignore
                 height=data[maximum],
                 prominence=data[maximum] - abs_min,
                 maximum=maximum, # type: ignore
