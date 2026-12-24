@@ -62,6 +62,11 @@ def arpls(data: ArrayLike, smoothness: float, p: float = 2., tol: float = 1e-7, 
     assert len(y.shape) == 1, "Incorrect data input shape for arPLS"
     assert len(y) > 3, "At least 4 data points muts be provided for arPLS"
 
+    if not np.isfinite(y).all():
+        raise ValueError("Baseline estimation requires finite data")
+    if np.all(y == y[0]):
+        return y.astype(float)
+
     L = len(y)
 
     # default number of maximum iterations
@@ -86,6 +91,8 @@ def arpls(data: ArrayLike, smoothness: float, p: float = 2., tol: float = 1e-7, 
             return np.ones_like(d)
         m = np.mean(d_neg)
         s = np.std(d_neg)
+        if s == 0:
+            return np.ones_like(d)
         w = sigmoid(2*(d - (-m+p*s)) / s)
         return w
     

@@ -48,6 +48,11 @@ def flatfit(data: ArrayLike, smoothness: float, p: float) -> NDArray:
     assert len(y.shape) == 1, "Incorrect data input shape for AsLS"
     assert len(y) > 3, "At least 4 data points muts be provided for AsLS"
 
+    if not np.isfinite(y).all():
+        raise ValueError("Baseline estimation requires finite data")
+    if np.all(y == y[0]):
+        return y.astype(float)
+
     L = len(y)
     
     # scale lambda to maintain invariance for sampling frequency
