@@ -232,7 +232,6 @@ def nnls_clip_check_refine(
         rnorm = np.asarray(kkt["r_norm"])
         comp = np.asarray(kkt["comp_res"])
         P_mask = np.asarray(kkt["P_mask"])
-        Z_mask = np.asarray(kkt["Z_mask"])
         g_all = np.asarray(kkt["g"])
         tau_g_vec = (
             np.asarray(kkt["tau_g"])
@@ -267,45 +266,54 @@ def nnls_clip_check_refine(
             # Nothing selected to refine, stop
             return X if not squeeze_b else X[:, 0], {"kkt": kkt, "history": history, "X_ls": X_ls}
 
-        # Per-column refinement
-        for j in refine_cols:
-            P_idx = np.where(P_mask[:, j])[0]
-            Z_idx = np.where(Z_mask[:, j])[0]
-            g = g_all[:, j]
-            c_j = C[:, j]
-            tau_g_j = float(tau_g_vec[j])
-
-            # Add violating zero indices to active set
-            viol_Z = Z_idx[g[Z_idx] < -tau_g_j]
-            if viol_Z.size > 0:
-                P_idx = np.unique(np.concatenate([P_idx, viol_Z]))
-
-            # If active set is empty, activate the most violating zero index with 1D optimum
-            if P_idx.size == 0:
-                if Z_idx.size == 0:
-                    continue
-                i = Z_idx[np.argmin(g[Z_idx])]
-                di = G[i, i]
-                xi = (c_j[i] / di) if di > 0 else 0.0
-                X[i, j] = max(0.0, xi)
+        # Group columns by active set size. Each small system keeps its own
+        # right-hand side, just as in a separate Newton step per column.
+        active = P_mask[:, refine_cols] | (g_all[:, refine_cols] < -tau_g_vec[refine_cols])
+        sizes = np.count_nonzero(active, axis=0)
+        for size in np.unique(sizes):
+            selected = sizes == size
+            cols = refine_cols[selected]
+            if size == 0:
+                # Start at the one-dimensional optimum of the most violated index.
+                rows = np.argmin(g_all[:, cols], axis=0)
+                diag = G[rows, rows]
+                values = np.divide(C[rows, cols], diag, where=diag > 0,
+                                   out=np.zeros_like(X[rows, cols]))
+                X[rows, cols] = np.maximum(values, 0.0)
                 continue
 
-            GP = G[np.ix_(P_idx, P_idx)]
-            gP = g[P_idx]
-            try:
-                dP = np.linalg.solve(GP, -gP)
-            except np.linalg.LinAlgError:
-                dP = np.linalg.lstsq(GP + ridge * np.eye(GP.shape[0]), -gP, rcond=None)[0]
-
-            X_new_col = X[:, j].copy()
-            X_new_col[P_idx] = X_new_col[P_idx] + dP
-            # Clip negatives
-            X_new_col[P_idx[X_new_col[P_idx] < 0.0]] = 0.0
-            X[:, j] = X_new_col
+            rows = np.nonzero(active[:, selected].T)[1].reshape(-1, size)
+            # Limit auxiliary storage for unusually large active sets.
+            batch_size = max(1, 1_000_000 // (size * size))
+            for start in range(0, len(cols), batch_size):
+                batch = slice(start, start + batch_size)
+                _newton_step(X, G, g_all, rows[batch], cols[batch], ridge)
 
     # Max iterations reached
     final_kkt = kkt_check(A, b2d, X, G=G, C=C, tau_x=tau_x, tau_g=tau_g, scale_aware=scale_aware, eta=eta)
     return X if not squeeze_b else X[:, 0], {"kkt": final_kkt, "history": history, "X_ls": X_ls}
+
+
+def _newton_step(X, G, gradient, rows, cols, ridge):
+    """Update a batch of equally sized active sets in place."""
+    systems = G[rows[:, :, None], rows[:, None, :]]
+    indices = (rows, cols[:, None])
+    rhs = -gradient[indices]
+    try:
+        steps = np.linalg.solve(systems, rhs[..., None])[..., 0]
+    except np.linalg.LinAlgError:
+        # A singular system must not regularize other columns in its batch.
+        for i, (matrix, target) in enumerate(zip(systems, rhs)):
+            try:
+                step = np.linalg.solve(matrix, target)
+            except np.linalg.LinAlgError:
+                step = np.linalg.lstsq(
+                    matrix + ridge * np.eye(len(target)), target, rcond=None
+                )[0]
+            idx = (rows[i], cols[i])
+            X[idx] = np.maximum(X[idx] + step, 0.0)
+    else:
+        X[indices] = np.maximum(X[indices] + steps, 0.0)
 
 
 def clip_and_kkt(A, b, tau_x=None, tau_g=None, prefer_gram=True, scale_aware=False, eta=1e-6):
