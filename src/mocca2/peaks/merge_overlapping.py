@@ -30,7 +30,7 @@ def merge_overlapping_peaks(data: NDArray, peaks: List[Peak]) -> List[Peak]:
 
     sorted_peaks = sorted(peaks, key=lambda p:p.left)
 
-    merged_peaks = [peaks[0]]
+    merged_peaks = [sorted_peaks[0]]
     for peak in sorted_peaks[1:]:
         if _overlap(merged_peaks[-1], peak) >= 0:
             merged_peaks[-1] = _merge_two_peaks(data, merged_peaks[-1], peak)
