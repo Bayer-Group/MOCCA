@@ -391,27 +391,15 @@ class MoccaDataset:
         dt = self.time_step()
         assert dt is not None
 
+        # Each component is compared with every other component. Measure
+        # its half width once, before checking pairs.
+        half_widths = {
+            c: np.count_nonzero(c.concentration > np.max(c.concentration) / 2) / 2
+            for c in components
+        }
+
         def are_same_compound(comp1: Component, comp2: Component) -> bool:
-            # estimate peak width
-            pw1 = (
-                np.sum(
-                    np.clip(
-                        comp1.concentration - np.max(comp1.concentration) / 2, 0, np.inf
-                    )
-                    > 0
-                )
-                / 2
-            )
-            pw2 = (
-                np.sum(
-                    np.clip(
-                        comp2.concentration - np.max(comp2.concentration) / 2, 0, np.inf
-                    )
-                    > 0
-                )
-                / 2
-            )
-            max_peak_dist = pw1 + pw2
+            max_peak_dist = half_widths[comp1] + half_widths[comp2]
 
             if (
                 abs(comp1.elution_time - comp2.elution_time)
