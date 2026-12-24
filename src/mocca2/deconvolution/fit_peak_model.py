@@ -120,8 +120,8 @@ def fit_peak_model(
                         / (np.sum(conc * (t < mu)) + 1e-7)
                     )
                     s2 = np.sqrt(
-                        np.sum(conc * (t - mu) ** 2 * (t < mu))
-                        / (np.sum(conc * (t < mu)) + 1e-7)
+                        np.sum(conc * (t - mu) ** 2 * (t > mu))
+                        / (np.sum(conc * (t > mu)) + 1e-7)
                     )
                 # get the peak parameters
                 params = model.init_guess(height, mu, s1 * 1.4, s2 * 1.4)
@@ -157,8 +157,8 @@ def fit_peak_model(
                         / (np.sum(conc * (t < mu)) + 1e-7)
                     )
                     s2 = np.sqrt(
-                        np.sum(conc * (t - mu) ** 2 * (t < mu))
-                        / (np.sum(conc * (t < mu)) + 1e-7)
+                        np.sum(conc * (t - mu) ** 2 * (t > mu))
+                        / (np.sum(conc * (t > mu)) + 1e-7)
                     )
 
                 # get initial guess
