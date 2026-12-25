@@ -60,7 +60,7 @@ def cluster_components(
     elif callable(weights):
         compound_weights = np.array([weights(comp) for comp in components])
     else:
-        compound_weights = np.array(compound_weights)
+        compound_weights = np.array(weights)
         assert (
             len(compound_weights) == N
         ), "The number of weights does not match the number of components"

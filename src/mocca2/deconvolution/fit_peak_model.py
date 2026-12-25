@@ -64,6 +64,11 @@ def fit_peak_model(
         The optimized parameters, flattened
 
     """
+    if not np.isfinite(data).all():
+        raise ValueError("Peak fitting requires finite data")
+    if initial_params is None and initial_concs is None and data.shape[1] < 5:
+        raise ValueError("Estimating peak parameters requires at least five time points")
+
     if spectra is not None:
         assert (
             data.shape[0] == spectra.shape[1]
@@ -120,8 +125,8 @@ def fit_peak_model(
                         / (np.sum(conc * (t < mu)) + 1e-7)
                     )
                     s2 = np.sqrt(
-                        np.sum(conc * (t - mu) ** 2 * (t < mu))
-                        / (np.sum(conc * (t < mu)) + 1e-7)
+                        np.sum(conc * (t - mu) ** 2 * (t > mu))
+                        / (np.sum(conc * (t > mu)) + 1e-7)
                     )
                 # get the peak parameters
                 params = model.init_guess(height, mu, s1 * 1.4, s2 * 1.4)
@@ -157,8 +162,8 @@ def fit_peak_model(
                         / (np.sum(conc * (t < mu)) + 1e-7)
                     )
                     s2 = np.sqrt(
-                        np.sum(conc * (t - mu) ** 2 * (t < mu))
-                        / (np.sum(conc * (t < mu)) + 1e-7)
+                        np.sum(conc * (t - mu) ** 2 * (t > mu))
+                        / (np.sum(conc * (t > mu)) + 1e-7)
                     )
 
                 # get initial guess

@@ -148,12 +148,16 @@ def _estimate_background_noise(data: NDArray, peaks: List[Peak], mult: float = 4
     # avoid empty
     if len(y) == 0:
         y = np.array(data)
+    if len(y) == 0:
+        return 0.0
     min_std = np.std(y) * 0.01
+    if not np.isfinite(min_std):
+        raise ValueError("Background noise requires finite data")
 
     old_std = 0
     while True:
         std = np.std(y)
-        if std < min_std:
+        if std <= min_std:
             return min_std
         if np.abs(old_std - std)/std < 1e-5:
             return std

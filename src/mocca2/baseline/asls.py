@@ -60,6 +60,11 @@ def asls(data: ArrayLike, smoothness: float, p: float, tol: float = 1e-7, max_it
     assert len(y.shape) == 1, "Incorrect data input shape for AsLS"
     assert len(y) > 3, "At least 4 data points muts be provided for AsLS"
 
+    if not np.isfinite(y).all():
+        raise ValueError("Baseline estimation requires finite data")
+    if np.all(y == y[0]):
+        return y.astype(float)
+
     L = len(y)
 
     # default number of maximum iterations
