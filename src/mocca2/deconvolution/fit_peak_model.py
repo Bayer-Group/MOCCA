@@ -172,6 +172,11 @@ def fit_peak_model(
 
         initial_params = np.array(p0).flatten()
 
+    # Reuse one component's workspace across all evaluations. Preserve the
+    # reduction order over wavelength and time used by the optimizer.
+    first = int(adjust_spectra)
+    work = np.empty((n_params - first, *data.shape))
+
     def loss_and_grad(
         params: NDArray, data: NDArray, spectra: NDArray, t: NDArray
     ) -> Tuple[float, NDArray]:
@@ -196,30 +201,15 @@ def fit_peak_model(
         residues = spectra.T @ concs - data
         mse = np.mean(residues**2)
 
-        # Get gradients of reconstructed data [param, wl, time]
-        if not adjust_spectra:
-            sTc_grad = np.zeros([n_comps * n_params, data.shape[0], data.shape[1]])
-            for comp_idx, param in enumerate(params):
-                sTc_grad[comp_idx * n_params : (comp_idx + 1) * n_params] = np.einsum(
-                    "w,pt->pwt", spectra[comp_idx], model.grad(t, *param)
-                )
-        else:
-            sTc_grad = np.zeros(
-                [n_comps * (n_params - 1), data.shape[0], data.shape[1]]
-            )
-            for comp_idx, param in enumerate(params):
-                sTc_grad[
-                    comp_idx * (n_params - 1) : (comp_idx + 1) * (n_params - 1)
-                ] = np.einsum("w,pt->pwt", spectra[comp_idx], model.grad(t, *param)[1:])
+        residues *= 2
+        grad = np.empty((n_comps, n_params - first))
+        for i, param in enumerate(params):
+            derivatives = model.grad(t, *param)[first:]
+            np.einsum("w,pt->pwt", spectra[i], derivatives, out=work)
+            np.multiply(work, residues, out=work)
+            grad[i] = np.mean(work, axis=(1, 2))
 
-        # Get gradients fo square residues [param, wavele, time]
-        res_grad = 2 * sTc_grad * residues
-
-        # Average over wavelength and time axis
-        grad = np.mean(res_grad, axis=(1, 2))
-
-        # Return MSE
-        return mse, grad
+        return mse, grad.ravel()
 
     # Prepare for the optimization
     if not adjust_spectra:

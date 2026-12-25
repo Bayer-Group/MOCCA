@@ -2,15 +2,12 @@
 Implementation of asymetric least squares with smoothness penalty
 """
 
-from typing import Tuple
 from numpy.typing import ArrayLike, NDArray
-
-import warnings
 
 import numpy as np
 from scipy.signal import savgol_filter # type: ignore
-from scipy import sparse # type: ignore
-from scipy.sparse.linalg import spsolve # type: ignore
+
+from mocca2.baseline._penalty import _penalty, _solve
 
 
 def flatfit(data: ArrayLike, smoothness: float, p: float) -> NDArray:
@@ -66,11 +63,4 @@ def flatfit(data: ArrayLike, smoothness: float, p: float) -> NDArray:
 
     # calculate baseline
 
-    D = sparse.diags([1, -2, 1], [0, -1, -2], shape=(L, L-2))
-    H = lamb * D.dot(D.transpose())
-
-    W = sparse.spdiags(w, 0, L, L)
-    Z = W + H
-    z = spsolve(Z, w*y)
-
-    return z
+    return _solve(_penalty(L, lamb), w, y)

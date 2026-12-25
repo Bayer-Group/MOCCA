@@ -3,10 +3,7 @@ from numpy.typing import NDArray
 
 import numpy as np
 
-from mocca2.deconvolution.nnls import (
-    clip_and_kkt,
-    nnls_clip_check_refine,
-)
+from mocca2.deconvolution.nnls import clip_and_kkt, nnls_clip_check_refine
 
 
 def concentrations_from_spectra(
@@ -43,14 +40,12 @@ def concentrations_from_spectra(
     A = spectra.T
     b = data
 
-    # First try clip_and_kkt (fast)
-    x_clip, chk = clip_and_kkt(A, b, eta=eta)
-
-    # If not optimal, refine with nnls_clip_check_refine
-    if not np.all(chk["is_optimal"]):
-        concentrations, info = nnls_clip_check_refine(A, b, verbose=False, eta=eta)
+    # Refinement already starts with a clipped solve and stops if all columns pass.
+    # Empty batches have no columns to summarize in the refinement history.
+    if b.ndim == 2 and b.shape[1] == 0:
+        concentrations, _ = clip_and_kkt(A, b, eta=eta)
     else:
-        concentrations = x_clip
+        concentrations, _ = nnls_clip_check_refine(A, b, eta=eta)
 
     # Calculate MSE
     residual = A @ concentrations - b
